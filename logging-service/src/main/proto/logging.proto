@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+option java_multiple_files = true;
+option java_package = "com.micro.grpc";
+option java_outer_classname = "LoggingProto";
+
+package logging;
+
+service LoggingService {
+  rpc LogMessage (LogRequest) returns (LogResponse);
+  rpc GetMessages (Empty)     returns (MessagesResponse);
+}
+
+message LogRequest {
+  string uuid = 1;
+  string msg  = 2;
+}
+
+message LogResponse {
+  bool   success = 1;
+  string detail  = 2;
+}
+
+message Empty {}
+
+message MessagesResponse {
+  repeated string messages = 1;
+}

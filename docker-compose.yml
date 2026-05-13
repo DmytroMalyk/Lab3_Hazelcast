@@ -1,0 +1,154 @@
+version: "3.9"
+
+services:
+
+  hazelcast-1:
+    image: hazelcast/hazelcast:5.3.6
+    container_name: hazelcast-1
+    hostname: hazelcast-1
+    environment:
+      HZ_CLUSTERNAME: dev
+      HZ_NETWORK_PUBLICADDRESS: hazelcast-1:5701
+      HZ_NETWORK_JOIN_MULTICAST_ENABLED: "false"
+      HZ_NETWORK_JOIN_TCPIP_ENABLED: "true"
+      HZ_NETWORK_JOIN_TCPIP_MEMBERS: "hazelcast-1,hazelcast-2,hazelcast-3"
+    ports:
+      - "5701:5701"
+    networks: [micro-net]
+
+  hazelcast-2:
+    image: hazelcast/hazelcast:5.3.6
+    container_name: hazelcast-2
+    hostname: hazelcast-2
+    environment:
+      HZ_CLUSTERNAME: dev
+      HZ_NETWORK_PUBLICADDRESS: hazelcast-2:5701
+      HZ_NETWORK_JOIN_MULTICAST_ENABLED: "false"
+      HZ_NETWORK_JOIN_TCPIP_ENABLED: "true"
+      HZ_NETWORK_JOIN_TCPIP_MEMBERS: "hazelcast-1,hazelcast-2,hazelcast-3"
+    ports:
+      - "5702:5701"
+    networks: [micro-net]
+
+  hazelcast-3:
+    image: hazelcast/hazelcast:5.3.6
+    container_name: hazelcast-3
+    hostname: hazelcast-3
+    environment:
+      HZ_CLUSTERNAME: dev
+      HZ_NETWORK_PUBLICADDRESS: hazelcast-3:5701
+      HZ_NETWORK_JOIN_MULTICAST_ENABLED: "false"
+      HZ_NETWORK_JOIN_TCPIP_ENABLED: "true"
+      HZ_NETWORK_JOIN_TCPIP_MEMBERS: "hazelcast-1,hazelcast-2,hazelcast-3"
+    ports:
+      - "5703:5701"
+    networks: [micro-net]
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_DB: counterdb
+      POSTGRES_USER: counter
+      POSTGRES_PASSWORD: counter
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks: [micro-net]
+
+  logging-1:
+    build:
+      context: ./logging-service
+    container_name: logging-1
+    hostname: logging-1
+    restart: on-failure
+    environment:
+      INSTANCE_ID: logging-1
+      HTTP_PORT: "8001"
+      GRPC_PORT: "9090"
+      HZ_MEMBERS: hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701
+    ports:
+      - "8001:8001"
+      - "9090:9090"
+    depends_on: [hazelcast-1, hazelcast-2, hazelcast-3]
+    networks: [micro-net]
+
+  logging-2:
+    build:
+      context: ./logging-service
+    container_name: logging-2
+    hostname: logging-2
+    restart: on-failure
+    environment:
+      INSTANCE_ID: logging-2
+      HTTP_PORT: "8011"
+      GRPC_PORT: "9091"
+      HZ_MEMBERS: hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701
+    ports:
+      - "8011:8011"
+      - "9091:9091"
+    depends_on: [hazelcast-1, hazelcast-2, hazelcast-3]
+    networks: [micro-net]
+
+  logging-3:
+    build:
+      context: ./logging-service
+    container_name: logging-3
+    hostname: logging-3
+    restart: on-failure
+    environment:
+      INSTANCE_ID: logging-3
+      HTTP_PORT: "8021"
+      GRPC_PORT: "9092"
+      HZ_MEMBERS: hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701
+    ports:
+      - "8021:8021"
+      - "9092:9092"
+    depends_on: [hazelcast-1, hazelcast-2, hazelcast-3]
+    networks: [micro-net]
+
+  facade-service:
+    build:
+      context: ./facade-service
+    container_name: facade-service
+    hostname: facade-service
+    restart: on-failure
+    environment:
+      LOGGING_ADDRESSES: logging-1:9090,logging-2:9091,logging-3:9092
+      MESSAGES_URL: http://messages-service:8002/messages
+    ports:
+      - "8000:8000"
+    depends_on: [logging-1, logging-2, logging-3, messages-service]
+    networks: [micro-net]
+
+  messages-service:
+    build:
+      context: ./messages-service
+    container_name: messages-service
+    hostname: messages-service
+    ports:
+      - "8002:8002"
+    networks: [micro-net]
+
+  counter-service:
+    build:
+      context: ./counter-service
+    container_name: counter-service
+    hostname: counter-service
+    restart: on-failure
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/counterdb
+      DB_USER: counter
+      DB_PASS: counter
+    ports:
+      - "8003:8003"
+    depends_on: [postgres]
+    networks: [micro-net]
+
+volumes:
+  pg-data:
+
+networks:
+  micro-net:
+    driver: bridge
